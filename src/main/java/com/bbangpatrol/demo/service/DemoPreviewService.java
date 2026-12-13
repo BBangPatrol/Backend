@@ -9,17 +9,25 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
+
 /**
  * 시연용 영수증 사진을 코드로 열어 준다.
  *
  * 실물 영수증 없이 방문 인증 흐름을 보여줘야 하는데, 사진 URL 을 그냥 공개해 두면
  * 아무나 같은 영수증으로 인증을 시도할 수 있다. 그래서 로그인 + 코드 두 단계를 요구한다.
  * (로그인 강제는 SecurityConfig 의 anyRequest().authenticated() 가 맡는다.)
+ *
+ * 공개 URL 을 주면 한 번 받은 사람이 주소를 돌려 쓸 수 있어 두 단계가 무의미해진다.
+ * 그래서 잠깐만 열리는 서명 URL 을 준다. 사진은 공개 도메인에 연결되지 않은 버킷에 있어야 한다.
  */
 @Service
 @Slf4j
 @RequiredArgsConstructor
 public class DemoPreviewService {
+
+    // 시연 중 받아서 바로 다시 올리는 용도라 길 필요가 없다
+    static final Duration RECEIPT_URL_TTL = Duration.ofMinutes(10);
 
     private final R2Service r2Service;
 
@@ -39,7 +47,7 @@ public class DemoPreviewService {
         }
 
         log.info("시연용 영수증 사진 발급. userId={}, key={}", userId, receiptKey);
-        return new PreviewReceiptResponse(r2Service.getPublicUrl(receiptKey), fileName(receiptKey));
+        return new PreviewReceiptResponse(r2Service.getPresignedUrl(receiptKey, RECEIPT_URL_TTL), fileName(receiptKey));
     }
 
     private static String fileName(String key) {
