@@ -15,6 +15,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -38,17 +39,19 @@ class DemoPreviewServiceTest {
     void setUp() {
         ReflectionTestUtils.setField(demoPreviewService, "previewCode", "BBANGBEOM");
         ReflectionTestUtils.setField(demoPreviewService, "receiptKey", KEY);
-        lenient().when(r2Service.getPublicUrl(KEY)).thenReturn("https://cdn.test/" + KEY);
+        lenient().when(r2Service.getPresignedUrl(KEY, DemoPreviewService.RECEIPT_URL_TTL))
+                .thenReturn("https://r2.test/" + KEY + "?X-Amz-Signature=sig");
     }
 
     @Test
-    @DisplayName("코드가 맞으면 사진 URL 과 파일 이름을 준다")
+    @DisplayName("코드가 맞으면 서명 URL 과 파일 이름을 준다. 공개 URL 은 주지 않는다")
     void 코드가_맞으면_사진을_준다() {
         PreviewReceiptResponse response = demoPreviewService.getPreviewReceipt(USER_ID, "BBANGBEOM");
 
-        assertThat(response.imageUrl()).isEqualTo("https://cdn.test/" + KEY);
+        assertThat(response.imageUrl()).isEqualTo("https://r2.test/" + KEY + "?X-Amz-Signature=sig");
         // 확장자가 빠지면 클라이언트가 다시 올릴 때 R2Service 확장자 검증에 걸린다
         assertThat(response.fileName()).isEqualTo("preview_receipt.jpg");
+        verify(r2Service, never()).getPublicUrl(any());
     }
 
     @Test
@@ -65,7 +68,7 @@ class DemoPreviewServiceTest {
                 .extracting(e -> ((ApiException) e).getErrorCode())
                 .isEqualTo(ErrorCode.INVALID_DEMO_CODE);
 
-        verify(r2Service, never()).getPublicUrl(KEY);
+        verify(r2Service, never()).getPresignedUrl(any(), any());
     }
 
     @Test

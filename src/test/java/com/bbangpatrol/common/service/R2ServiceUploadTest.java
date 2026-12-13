@@ -10,6 +10,7 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 import javax.imageio.ImageIO;
 import java.awt.Color;
@@ -39,7 +40,7 @@ class R2ServiceUploadTest {
     private static final String BUCKET = "test-bucket";
 
     private final S3Client s3Client = mock(S3Client.class);
-    private final R2Service r2Service = new R2Service(s3Client);
+    private final R2Service r2Service = new R2Service(s3Client, mock(S3Presigner.class));
 
     R2ServiceUploadTest() {
         ReflectionTestUtils.setField(r2Service, "bucketName", BUCKET);
