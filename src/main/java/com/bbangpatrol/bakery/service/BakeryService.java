@@ -50,12 +50,10 @@ public class BakeryService {
         validateSearchRequest(userId, request);
 
         String name = StringUtils.hasText(request.name()) ? request.name().trim() : null;
-        BigDecimal lat = request.lat() == null ? BigDecimal.ZERO : request.lat();
-        BigDecimal lon = request.lon() == null ? BigDecimal.ZERO : request.lon();
         boolean favoriteOnly = Boolean.TRUE.equals(request.favoriteOnly());
 
         List<Long> bakeryIds = bakeryRepository.findBakeryIdsForSearch(
-                request.sort(), name, lat, lon, request.cursor(), favoriteOnly, userId,
+                request.sort(), name, request.cursor(), favoriteOnly, userId,
                 PageRequest.of(0, SEARCH_PAGE_SIZE + 1));
 
         boolean hasNext = bakeryIds.size() > SEARCH_PAGE_SIZE;
@@ -87,14 +85,9 @@ public class BakeryService {
                         .map(bakery -> HotBakeryResponse.BakerySimpleDTO.builder()
                                 .storeId(bakery.getId())
                                 .storeName(bakery.getName())
-                                // 시그니처 사진이 없는 빵집이 상위에 올라오면 orElse(null) 에서 NPE 가 났다.
-                                // 목록·상세(BakerySummaryResponse/BakeryDetail)와 같게 사진이 없으면 null 로 내려준다
-                                .imageUrl(bakery.getSignatureImages().stream()
-                                        .map(SignatureImage::getImageUrl)
-                                        .filter(StringUtils::hasText)
-                                        .findFirst()
-                                        .map(r2Service::getPublicUrl)
-                                        .orElse(null))
+                                // 목록·상세와 같게 사진이 없으면 대체 이미지로 내려준다
+                                .imageUrl(r2Service.getPublicUrl(
+                                        SignatureImage.representativeKey(bakery.getSignatureImages())))
                                 .rating(bakery.getAvgRating())
                                 .region(bakery.getRegion() == null ? null : bakery.getRegion().getValue())
                                 .build())
@@ -142,10 +135,8 @@ public class BakeryService {
     }
 
     private void validateSearchRequest(Long userId, BakerySearchRequest request) {
-        if (!List.of("distance", "rating", "visit").contains(request.sort())) throw new ApiException(ErrorCode.BAD_REQUEST);
-        if ("distance".equals(request.sort()) && (request.lat() == null || request.lon() == null)) throw new ApiException(ErrorCode.BAD_REQUEST);
-        if (request.lat() != null && (request.lat().compareTo(BigDecimal.valueOf(-90)) < 0 || request.lat().compareTo(BigDecimal.valueOf(90)) > 0)) throw new ApiException(ErrorCode.BAD_REQUEST);
-        if (request.lon() != null && (request.lon().compareTo(BigDecimal.valueOf(-180)) < 0 || request.lon().compareTo(BigDecimal.valueOf(180)) > 0)) throw new ApiException(ErrorCode.BAD_REQUEST);
+        // 거리순은 폐기됐다. 'distance' 가 들어오면 다른 알 수 없는 값과 같이 400
+        if (!List.of("rating", "visit").contains(request.sort())) throw new ApiException(ErrorCode.BAD_REQUEST);
         if (Boolean.TRUE.equals(request.favoriteOnly()) && userId == null) throw new ApiException(ErrorCode.UNAUTHORIZED_401);
     }
 

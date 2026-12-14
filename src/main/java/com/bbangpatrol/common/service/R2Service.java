@@ -8,11 +8,15 @@ import org.springframework.web.multipart.MultipartFile;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 
 import com.bbangpatrol.common.util.ImageResizer;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.Set;
 import java.util.UUID;
 
@@ -22,9 +26,14 @@ import java.util.UUID;
 public class R2Service {
 
     private final S3Client s3Client;
+    private final S3Presigner s3Presigner;
 
     @Value("${cloudflare.r2.bucket-name}")
     private String bucketName;
+
+    // 공개 도메인에 연결하지 않은 버킷. 서명 URL 로만 열린다. 따로 두지 않으면 기본 버킷을 쓴다
+    @Value("${cloudflare.r2.private-bucket-name}")
+    private String privateBucketName;
 
     @Value("${cloudflare.r2.account-id}")
     private String accountId;
@@ -183,5 +192,22 @@ public class R2Service {
     public String getPublicUrl(String key) {
         if (key == null || key.isBlank()) return null;
         return publicBaseUrl.replaceAll("/$", "") + "/" + key.replaceAll("^/", "");
+    }
+
+    /**
+     * 비공개 버킷의 객체를 ttl 동안만 열리는 서명 URL 로 준다.
+     * 아무나 보면 안 되는 파일에만 쓴다. URL 이 매번 달라져 캐시되지 않으므로 공개 이미지는 getPublicUrl 을 쓸 것.
+     */
+    public String getPresignedUrl(String key, Duration ttl) {
+        if (key == null || key.isBlank()) return null;
+
+        GetObjectPresignRequest request = GetObjectPresignRequest.builder()
+                .signatureDuration(ttl)
+                .getObjectRequest(GetObjectRequest.builder()
+                        .bucket(privateBucketName)
+                        .key(key.replaceAll("^/", ""))
+                        .build())
+                .build();
+        return s3Presigner.presignGetObject(request).url().toString();
     }
 }
