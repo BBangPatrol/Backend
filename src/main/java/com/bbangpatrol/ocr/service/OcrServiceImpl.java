@@ -34,8 +34,9 @@ public class OcrServiceImpl implements OcrService {
     private final ReceiptStoreMatcher storeMatcher;
     private final StoreResolver storeResolver;
 
-    // 영수증 등록 기한. 시연 기간에 찍은 영수증을 계속 쓸 수 있도록 90일로 뒀다
-    private static final int RECEIPT_VALID_DAYS = 90;
+    // 영수증 등록 기한. 공모전 재심사(2027-01-04 ~ 02-26) 동안 시연 영수증(2026-08-15)을
+    // 계속 쓸 수 있도록 1년으로 늘렸다 (기존 90일)
+    private static final int RECEIPT_VALID_DAYS = 365;
     // 서버가 UTC 로 돌아도 영업일 기준은 한국 날짜다
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
