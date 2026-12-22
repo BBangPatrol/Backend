@@ -11,6 +11,7 @@ import com.bbangpatrol.bakery.repository.BakeryRepository;
 import com.bbangpatrol.bookmark.entity.Bookmark;
 import com.bbangpatrol.bookmark.repository.BookmarkRepository;
 import com.bbangpatrol.common.dto.CursorPageInfo;
+import com.bbangpatrol.common.dto.OffsetPageable;
 import com.bbangpatrol.common.exception.ApiException;
 import com.bbangpatrol.common.service.R2Service;
 import com.bbangpatrol.common.util.code.ErrorCode;
@@ -18,7 +19,6 @@ import com.bbangpatrol.user.entity.User;
 import com.bbangpatrol.user.repository.UserRepository;
 import com.bbangpatrol.visit.repository.VisitRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -52,12 +52,15 @@ public class BakeryService {
         String name = StringUtils.hasText(request.name()) ? request.name().trim() : null;
         boolean favoriteOnly = Boolean.TRUE.equals(request.favoriteOnly());
 
-        List<Long> bakeryIds = bakeryRepository.findBakeryIdsForSearch(
-                request.sort(), name, request.cursor(), favoriteOnly, userId,
-                PageRequest.of(0, SEARCH_PAGE_SIZE + 1));
+        // cursor 는 "건너뛴 개수"다 (MissionService.getMissions 와 같은 방식)
+        long offset = request.cursor() == null ? 0 : Math.max(request.cursor(), 0);
+        List<Long> pageIds = bakeryRepository.findBakeryIdsForSearch(
+                request.sort(), name, favoriteOnly, userId,
+                new OffsetPageable(offset, SEARCH_PAGE_SIZE));
+        long totalElements = bakeryRepository.countBakeriesForSearch(name, favoriteOnly, userId);
 
-        boolean hasNext = bakeryIds.size() > SEARCH_PAGE_SIZE;
-        List<Long> pageIds = hasNext ? bakeryIds.subList(0, SEARCH_PAGE_SIZE) : bakeryIds;
+        long consumed = offset + pageIds.size();
+        boolean hasNext = consumed < totalElements;
         Map<Long, Bakery> bakeryMap = bakeryRepository.findAllById(pageIds).stream()
                 .collect(Collectors.toMap(Bakery::getId, bakery -> bakery));
         Map<Long, Long> visitCounts = getVisitCounts(pageIds);
@@ -73,8 +76,9 @@ public class BakeryService {
                 ))
                 .toList();
 
-        Long nextCursor = hasNext ? pageIds.get(pageIds.size() - 1) : null;
-        return new BakerySearchResponse(result, new CursorPageInfo(result.size(), hasNext, nextCursor));
+        Long nextCursor = hasNext ? consumed : null;
+        return new BakerySearchResponse(result,
+                new CursorPageInfo(result.size(), hasNext, nextCursor, totalElements));
     }
 
     @Transactional(readOnly = true)
