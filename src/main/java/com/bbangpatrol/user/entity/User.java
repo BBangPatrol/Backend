@@ -58,6 +58,10 @@ public class User {
     @Column(name = "user_image")
     private String userImage;
 
+    // 수집품 도감에 마지막으로 들어온 시각. 이후에 얻은 수집품을 NEW 로 표시한다 (NULL = 연 적 없음)
+    @Column(name = "collection_checked_at")
+    private LocalDateTime collectionCheckedAt;
+
     @Builder.Default
     @OneToMany(mappedBy = "user")
     private List<Review> reviews = new ArrayList<>();
@@ -105,6 +109,13 @@ public class User {
     public void updateNickname(String nickname) { this.name = nickname; }
 
     public void updateImage(String key) { this.userImage = key; }
+
+    public void checkCollection(LocalDateTime checkedAt) { this.collectionCheckedAt = checkedAt; }
+
+    /** 도감 확인 시각 이후에 얻었으면 새 수집품이다. 도감을 연 적이 없으면 모두 새것이다 */
+    public boolean isNewCollectible(LocalDateTime acquiredAt) {
+        return collectionCheckedAt == null || acquiredAt.isAfter(collectionCheckedAt);
+    }
 
     /**
      * 탈퇴. 행을 바로 지우지 않고 표시만 남긴다 —

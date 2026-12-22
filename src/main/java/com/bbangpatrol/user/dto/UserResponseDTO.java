@@ -34,6 +34,8 @@ public class UserResponseDTO {
     public static class CollectionBook {
         Integer collected;
         Integer total;
+        // 도감을 마지막으로 연 뒤에 얻은 수집품 수. 대시보드 도감 카드의 새 수집품 표시에 쓴다
+        Integer newCount;
         List<CollectionItem> items;
     }
 

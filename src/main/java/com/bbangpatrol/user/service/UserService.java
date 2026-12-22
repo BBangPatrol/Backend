@@ -67,6 +67,9 @@ public class UserService {
         Long total = itemRepository.count();
         Long collected = userItemRepository.countByUser(user);
         List<UserItem> userItemList = userItemRepository.findTop8ByUserOrderByAcquiredAtDescIdDesc(user);
+        long newCount = user.getCollectionCheckedAt() == null
+                ? collected
+                : userItemRepository.countByUserAndAcquiredAtAfter(user, user.getCollectionCheckedAt());
 
         Long reviewCnt = reviewRepository.countByUserAndDeletedAtIsNull(user);
         Long reviewLikes = reviewLikeRepository.countLikes(user);
@@ -78,6 +81,7 @@ public class UserService {
                 .collectionBooks(UserResponseDTO.CollectionBook.builder()
                         .collected(Math.toIntExact(collected))
                         .total(Math.toIntExact(total))
+                        .newCount(Math.toIntExact(newCount))
                         .items(userItemList.stream().map(ui -> UserResponseDTO.CollectionItem.builder()
                                 .collectibleId(ui.getItem().getId())
                                 .name(ui.getItem().getName())
