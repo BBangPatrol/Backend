@@ -67,6 +67,8 @@ public interface BakeryRepository extends JpaRepository<Bakery, Long> {
             @Param("userId") Long userId
     );
 
+    // 인증 수가 같으면 시그니처 사진이 있는 빵집을 먼저 둔다(지도 검색과 같은 규칙).
+    // 인증이 아직 거의 없어 대부분 동점이라, 이게 없으면 사진 없는 축제 시드(V20)가 메인 4칸을 다 차지한다
     @Query(value = """
             SELECT b.*
             FROM bakery b
@@ -75,6 +77,7 @@ public interface BakeryRepository extends JpaRepository<Bakery, Long> {
             WHERE b.deleted_at IS NULL
             GROUP BY b.id
             ORDER BY COUNT(vd.id) DESC,
+                     EXISTS (SELECT 1 FROM sig_image si WHERE si.bakery_id = b.id) DESC,
                      MAX(vd.visited_at) DESC,
                      b.id DESC
             LIMIT 4
