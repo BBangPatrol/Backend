@@ -55,7 +55,7 @@ public class MissionService {
         boolean hasNext = consumed < rows.getTotalElements();
         Long nextCursor = hasNext ? consumed : null;
 
-        return new MissionListResponse(missions, new CursorPageInfo(missions.size(), hasNext, nextCursor));
+        return new MissionListResponse(missions, new CursorPageInfo(missions.size(), hasNext, nextCursor, rows.getTotalElements()));
     }
 
     /**
