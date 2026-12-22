@@ -35,6 +35,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -64,7 +67,7 @@ class BakeryServiceTest {
         Bakery lowerRated = bakery(2L, "빵집 B", "3.5");
         Bakery higherRated = bakery(1L, "빵집 A", "4.8");
         when(bakeryRepository.findBakeryIdsForSearch(
-                any(), any(), any(), anyBoolean(), any(), any(Pageable.class)))
+                any(), any(), anyBoolean(), any(), any(Pageable.class)))
                 .thenReturn(List.of(1L, 2L));
         when(bakeryRepository.findAllById(List.of(1L, 2L)))
                 .thenReturn(List.of(lowerRated, higherRated));
@@ -105,7 +108,7 @@ class BakeryServiceTest {
     @Test
     void 로그인_상태에서_즐겨찾기_필터를_요청하면_레포지토리에_전달된다() {
         when(bakeryRepository.findBakeryIdsForSearch(
-                any(), any(), any(), anyBoolean(), any(), any(Pageable.class)))
+                any(), any(), anyBoolean(), any(), any(Pageable.class)))
                 .thenReturn(List.of());
         when(bakeryRepository.findAllById(List.of())).thenReturn(List.of());
 
@@ -115,21 +118,22 @@ class BakeryServiceTest {
         bakeryService.searchBakeries(10L, request);
 
         verify(bakeryRepository).findBakeryIdsForSearch(
-                "rating", null, null, true, 10L,
-                org.springframework.data.domain.PageRequest.of(0, 21));
+                eq("rating"), isNull(), eq(true), eq(10L),
+                argThat(pageable -> pageable.getOffset() == 0 && pageable.getPageSize() == 20));
+        verify(bakeryRepository).countBakeriesForSearch(null, true, 10L);
     }
 
     @Test
-    void 검색결과가_20개를_넘으면_마지막_빵집_ID를_다음_커서로_반환한다() {
-        List<Long> searchedIds = LongStream.rangeClosed(1, 21).boxed().toList();
-        List<Long> pageIds = searchedIds.subList(0, 20);
+    void 남은_빵집이_있으면_건너뛴_개수를_다음_커서로_반환하고_전체_개수를_내려준다() {
+        List<Long> pageIds = LongStream.rangeClosed(1, 20).boxed().toList();
         List<Bakery> bakeries = pageIds.stream()
                 .map(id -> bakery(id, "빵집 " + id, "4.0"))
                 .toList();
 
         when(bakeryRepository.findBakeryIdsForSearch(
-                any(), any(), any(), anyBoolean(), any(), any(Pageable.class)))
-                .thenReturn(searchedIds);
+                any(), any(), anyBoolean(), any(), any(Pageable.class)))
+                .thenReturn(pageIds);
+        when(bakeryRepository.countBakeriesForSearch(any(), anyBoolean(), any())).thenReturn(45L);
         when(bakeryRepository.findAllById(pageIds)).thenReturn(bakeries);
         when(visitRepository.sumVisitCountsByBakeryIds(pageIds)).thenReturn(new ArrayList<>());
 
@@ -139,6 +143,32 @@ class BakeryServiceTest {
         assertThat(response.result()).hasSize(20);
         assertThat(response.cursorPageInfo().hasNext()).isTrue();
         assertThat(response.cursorPageInfo().nextCursor()).isEqualTo(20L);
+        assertThat(response.cursorPageInfo().totalElements()).isEqualTo(45L);
+    }
+
+    @Test
+    void 커서만큼_건너뛰고_마지막_페이지면_다음_커서가_없다() {
+        List<Long> pageIds = LongStream.rangeClosed(41, 45).boxed().toList();
+        List<Bakery> bakeries = pageIds.stream()
+                .map(id -> bakery(id, "빵집 " + id, "4.0"))
+                .toList();
+
+        when(bakeryRepository.findBakeryIdsForSearch(
+                any(), any(), anyBoolean(), any(), any(Pageable.class)))
+                .thenReturn(pageIds);
+        when(bakeryRepository.countBakeriesForSearch(any(), anyBoolean(), any())).thenReturn(45L);
+        when(bakeryRepository.findAllById(pageIds)).thenReturn(bakeries);
+        when(visitRepository.sumVisitCountsByBakeryIds(pageIds)).thenReturn(new ArrayList<>());
+
+        BakerySearchResponse response = bakeryService.searchBakeries(
+                null, new BakerySearchRequest("rating", null, 40L, null));
+
+        verify(bakeryRepository).findBakeryIdsForSearch(
+                eq("rating"), isNull(), eq(false), isNull(),
+                argThat(pageable -> pageable.getOffset() == 40 && pageable.getPageSize() == 20));
+        assertThat(response.cursorPageInfo().hasNext()).isFalse();
+        assertThat(response.cursorPageInfo().nextCursor()).isNull();
+        assertThat(response.cursorPageInfo().totalElements()).isEqualTo(45L);
     }
 
     @Test
@@ -192,7 +222,7 @@ class BakeryServiceTest {
                         .thumbnailUrl("bakeries/1/signature_menu_thumb.jpg")
                         .build()))
                 .build();
-        when(bakeryRepository.findBakeryIdsForSearch(any(), any(), any(), anyBoolean(), any(), any(Pageable.class)))
+        when(bakeryRepository.findBakeryIdsForSearch(any(), any(), anyBoolean(), any(), any(Pageable.class)))
                 .thenReturn(List.of(1L));
         when(bakeryRepository.findAllById(List.of(1L))).thenReturn(List.of(bakery));
         when(visitRepository.sumVisitCountsByBakeryIds(List.of(1L))).thenReturn(List.of());
@@ -218,7 +248,7 @@ class BakeryServiceTest {
                         .imageUrl("bakeries/1/signature_menu.jpg")
                         .build()))
                 .build();
-        when(bakeryRepository.findBakeryIdsForSearch(any(), any(), any(), anyBoolean(), any(), any(Pageable.class)))
+        when(bakeryRepository.findBakeryIdsForSearch(any(), any(), anyBoolean(), any(), any(Pageable.class)))
                 .thenReturn(List.of(1L));
         when(bakeryRepository.findAllById(List.of(1L))).thenReturn(List.of(bakery));
         when(visitRepository.sumVisitCountsByBakeryIds(List.of(1L))).thenReturn(List.of());

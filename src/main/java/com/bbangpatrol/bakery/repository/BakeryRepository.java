@@ -20,6 +20,8 @@ public interface BakeryRepository extends JpaRepository<Bakery, Long> {
     // 거리순(ST_Distance_Sphere + lat/lon)은 폐기했다. 프론트가 위치를 보낸 적이 없어 실제로 쓰이지 않았다.
     // 방문·평점이 아직 거의 없어 대부분 동점이다. 동점이면 시그니처 사진이 있는 빵집을 먼저 두고
     // 그다음 최근 등록 순으로 한다. 그냥 b.id DESC 만 두면 사진 없는 축제 시드(V20)가 목록 맨 앞을 다 차지한다
+    // cursor 는 빵집 id 가 아니라 "건너뛴 개수"(미션 목록과 같다)라서 pageable 의 offset 으로 넘긴다.
+    // 그래야 프론트가 전체 페이지 번호를 보여 주고 중간 페이지로 바로 건너뛸 수 있다
     @Query(value = """
             WITH ranked_bakery AS (
                 SELECT b.id,
@@ -40,23 +42,33 @@ public interface BakeryRepository extends JpaRepository<Bakery, Long> {
             )
             SELECT id
             FROM ranked_bakery
-            WHERE :cursor IS NULL
-               OR sort_order > (
-                    SELECT sort_order
-                    FROM ranked_bakery
-                    WHERE id = :cursor
-               )
             ORDER BY sort_order
             """, nativeQuery = true)
     List<Long> findBakeryIdsForSearch(
             @Param("sort") String sort,
             @Param("name") String name,
-            @Param("cursor") Long cursor,
             @Param("favoriteOnly") boolean favoriteOnly,
             @Param("userId") Long userId,
             Pageable pageable
     );
 
+    // findBakeryIdsForSearch 와 같은 조건의 전체 개수. 프론트가 전체 페이지 수를 계산하는 데 쓴다
+    @Query(value = """
+            SELECT COUNT(DISTINCT b.id)
+            FROM bakery b
+            LEFT JOIN bookmark bm ON bm.bakery_id = b.id AND bm.user_id = :userId
+            WHERE b.deleted_at IS NULL
+              AND (:name IS NULL OR LOWER(b.name) LIKE LOWER(CONCAT('%', :name, '%')))
+              AND (:favoriteOnly = FALSE OR bm.id IS NOT NULL)
+            """, nativeQuery = true)
+    long countBakeriesForSearch(
+            @Param("name") String name,
+            @Param("favoriteOnly") boolean favoriteOnly,
+            @Param("userId") Long userId
+    );
+
+    // 인증 수가 같으면 시그니처 사진이 있는 빵집을 먼저 둔다(지도 검색과 같은 규칙).
+    // 인증이 아직 거의 없어 대부분 동점이라, 이게 없으면 사진 없는 축제 시드(V20)가 메인 4칸을 다 차지한다
     @Query(value = """
             SELECT b.*
             FROM bakery b
@@ -65,6 +77,7 @@ public interface BakeryRepository extends JpaRepository<Bakery, Long> {
             WHERE b.deleted_at IS NULL
             GROUP BY b.id
             ORDER BY COUNT(vd.id) DESC,
+                     EXISTS (SELECT 1 FROM sig_image si WHERE si.bakery_id = b.id) DESC,
                      MAX(vd.visited_at) DESC,
                      b.id DESC
             LIMIT 4
