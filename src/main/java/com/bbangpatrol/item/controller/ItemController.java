@@ -26,6 +26,15 @@ public class ItemController {
         return ResponseEntity.ok(ApiResponse.onSuccess(HttpStatus.OK, "요청이 성공적입니다.", itemListResponse));
     }
 
+    // 수집품 도감에 들어왔다고 기록한다. 이후 조회부터 지금까지 얻은 수집품은 NEW 가 아니다
+    @PostMapping("/checked")
+    public ResponseEntity<Void> checkCollection(
+            @AuthenticationPrincipal Long userId
+    ) {
+        itemService.checkCollection(userId);
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping
     public ResponseEntity<ApiResponse<DrawResultResponse>> drawItem(
             @AuthenticationPrincipal Long userId

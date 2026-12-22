@@ -4,6 +4,8 @@ import com.bbangpatrol.common.service.R2Service;
 import com.bbangpatrol.common.exception.ApiException;
 import com.bbangpatrol.common.util.code.ErrorCode;
 import com.bbangpatrol.item.dto.DrawResultResponse;
+import com.bbangpatrol.item.dto.ItemListResponse;
+import com.bbangpatrol.item.dto.ItemResponse;
 import com.bbangpatrol.item.entity.Item;
 import com.bbangpatrol.item.entity.ItemRank;
 import com.bbangpatrol.item.entity.UserItem;
@@ -28,6 +30,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -139,6 +142,74 @@ class ItemServiceTest {
 
         verify(pointService, never()).updatePoint(anyLong(), anyInt(), org.mockito.ArgumentMatchers.anyBoolean(), any());
         verify(userItemRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("도감을 마지막으로 연 뒤에 얻은 수집품만 NEW 다")
+    void marksItemsAcquiredAfterLastCheckAsNew() {
+        LocalDateTime checkedAt = LocalDateTime.of(2026, 12, 22, 12, 0);
+        User user = User.builder().id(USER_ID).name("빵순이").pointBalance(0).collectionCheckedAt(checkedAt).build();
+        when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
+        when(userItemRepository.findWithItemByUserId(USER_ID)).thenReturn(List.of(
+                userItem(user, item(1L), checkedAt.minusMinutes(1)),
+                userItem(user, item(2L), checkedAt),
+                userItem(user, item(3L), checkedAt.plusSeconds(1))));
+
+        ItemListResponse response = itemService.getItems(USER_ID, "me");
+
+        assertThat(response.items()).extracting(ItemResponse::collectibleId, ItemResponse::isNew)
+                .containsExactly(tuple(1L, false), tuple(2L, false), tuple(3L, true));
+    }
+
+    @Test
+    @DisplayName("도감을 연 적이 없으면 가진 수집품이 모두 NEW 다")
+    void marksAllItemsAsNewWhenNeverChecked() {
+        User user = User.builder().id(USER_ID).name("빵순이").pointBalance(0).build();
+        when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
+        when(userItemRepository.findWithItemByUserId(USER_ID)).thenReturn(List.of(
+                userItem(user, item(1L), LocalDateTime.of(2026, 1, 1, 0, 0))));
+
+        assertThat(itemService.getItems(USER_ID, "me").items()).extracting(ItemResponse::isNew).containsExactly(true);
+    }
+
+    @Test
+    @DisplayName("전체 수집품 목록에는 NEW 표시가 없다")
+    void allItemsAreNeverNew() {
+        when(itemRepository.findAll()).thenReturn(List.of(item(1L), item(2L)));
+
+        assertThat(itemService.getItems(USER_ID, "all").items()).extracting(ItemResponse::isNew).containsOnly(false);
+        verify(userRepository, never()).findById(anyLong());
+    }
+
+    @Test
+    @DisplayName("도감 확인을 기록하면 그때까지 얻은 수집품은 NEW 가 아니다")
+    void checkCollectionClearsNew() {
+        User user = User.builder().id(USER_ID).name("빵순이").pointBalance(0).build();
+        when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
+        LocalDateTime acquiredAt = LocalDateTime.now().minusSeconds(1);
+
+        itemService.checkCollection(USER_ID);
+
+        assertThat(user.getCollectionCheckedAt()).isNotNull();
+        assertThat(user.isNewCollectible(acquiredAt)).isFalse();
+    }
+
+    @Test
+    @DisplayName("응답 JSON 에는 isNew 하나만 나간다")
+    void serializesIsNewOnce() throws Exception {
+        String json = new com.fasterxml.jackson.databind.ObjectMapper()
+                .writeValueAsString(new ItemResponse(1L, "소금빵 뱃지", ItemRank.RARE, "https://cdn/1.png", true));
+
+        assertThat(json).contains("\"isNew\":true").doesNotContain("\"new\"");
+    }
+
+    private UserItem userItem(User user, Item item, LocalDateTime acquiredAt) {
+        return UserItem.builder().user(user).item(item).acquiredAt(acquiredAt).build();
+    }
+
+    private Item item(long id) {
+        return Item.builder().id(id).name("수집품 " + id).rank(ItemRank.NORMAL).imageUrl("items/" + id + ".png")
+                .createdAt(LocalDateTime.now()).build();
     }
 
     private User givenSingleDrawableItem() {

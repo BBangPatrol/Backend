@@ -78,19 +78,43 @@ public class ItemService {
     }
 
 
+    @Transactional(readOnly = true)
     public ItemListResponse getItems(Long userId, String type) {
+        List<ItemResponse> itemResponses;
 
-        List<Item> items = "all".equals(type)
-                ? itemRepository.findAll()
-                : userItemRepository.findItemsByUserId(userId);
-
-        List<ItemResponse> itemResponses = items.stream()
-                .map(item -> new ItemResponse(
-                        item.getId(),
-                        item.getName(),
-                        item.getRank(),
-                        r2Service.getPublicUrl(item.getImageUrl())
-                )).toList();
+        if ("all".equals(type)) {
+            // 전체 목록은 가진 것과 무관해 NEW 표시가 없다
+            itemResponses = itemRepository.findAll().stream()
+                    .map(item -> toResponse(item, false))
+                    .toList();
+        } else {
+            User user = userRepository.findById(userId)
+                    .orElseThrow(() -> new ApiException(ErrorCode.USER_NOT_FOUND));
+            itemResponses = userItemRepository.findWithItemByUserId(userId).stream()
+                    .map(userItem -> toResponse(userItem.getItem(), user.isNewCollectible(userItem.getAcquiredAt())))
+                    .toList();
+        }
         return new ItemListResponse(itemResponses, (long) itemResponses.size());
+    }
+
+    /**
+     * 수집품 도감에 들어왔다고 기록한다. 지금까지 얻은 수집품은 다음 조회부터 NEW 가 아니다.
+     * 도감 화면은 들어올 때 받은 목록으로 이번 방문 동안 NEW 를 계속 보여 준다.
+     */
+    @Transactional
+    public void checkCollection(Long userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ApiException(ErrorCode.USER_NOT_FOUND));
+        user.checkCollection(LocalDateTime.now());
+    }
+
+    private ItemResponse toResponse(Item item, boolean isNew) {
+        return new ItemResponse(
+                item.getId(),
+                item.getName(),
+                item.getRank(),
+                r2Service.getPublicUrl(item.getImageUrl()),
+                isNew
+        );
     }
 }
